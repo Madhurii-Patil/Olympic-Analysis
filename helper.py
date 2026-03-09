@@ -41,11 +41,18 @@ def country_year_list(df):
 
     return years,country
 
-def data_over_time(df,col):
+def data_over_time(df, col):
+    # Drop duplicates by Year and the chosen column (e.g., region, Event, Name)
+    data = (
+        df.drop_duplicates(['Year', col])
+        .groupby('Year')
+        .size()
+        .reset_index(name=col)   # count stored under the column name
+        .sort_values('Year')
+    )
+    data.rename(columns={'Year': 'Edition'}, inplace=True)
+    return data
 
-    nations_over_time = df.drop_duplicates(['Year', col])['Year'].value_counts().reset_index().sort_values('index')
-    nations_over_time.rename(columns={'index': 'Edition', 'Year': col}, inplace=True)
-    return nations_over_time
 
 
 def most_successful(df, sport):
@@ -54,10 +61,15 @@ def most_successful(df, sport):
     if sport != 'Overall':
         temp_df = temp_df[temp_df['Sport'] == sport]
 
-    x = temp_df['Name'].value_counts().reset_index().head(15).merge(df, left_on='index', right_on='Name', how='left')[
-        ['index', 'Name_x', 'Sport', 'region']].drop_duplicates('index')
-    x.rename(columns={'index': 'Name', 'Name_x': 'Medals'}, inplace=True)
+    # Count medals per athlete
+    top_athletes = temp_df['Name'].value_counts().reset_index()
+    top_athletes.columns = ['Name', 'Medals']   # rename properly
+
+    # Take top 15 and merge with original df to get Sport + region
+    x = top_athletes.head(15).merge(df, on='Name', how='left')[['Name', 'Medals', 'Sport', 'region']] \
+                             .drop_duplicates('Name')
     return x
+
 
 def yearwise_medal_tally(df,country):
     temp_df = df.dropna(subset=['Medal'])
@@ -80,13 +92,21 @@ def country_event_heatmap(df,country):
 
 def most_successful_countrywise(df, country):
     temp_df = df.dropna(subset=['Medal'])
-
     temp_df = temp_df[temp_df['region'] == country]
 
-    x = temp_df['Name'].value_counts().reset_index().head(10).merge(df, left_on='index', right_on='Name', how='left')[
-        ['index', 'Name_x', 'Sport']].drop_duplicates('index')
-    x.rename(columns={'index': 'Name', 'Name_x': 'Medals'}, inplace=True)
+    # Count medals for each athlete in this country
+    top_athletes = temp_df['Name'].value_counts().reset_index()
+    top_athletes.columns = ['Name', 'Medals']
+
+    # Merge with df to bring in Sport info
+    x = (
+        top_athletes.head(10)
+        .merge(df, on='Name', how='left')[['Name', 'Medals', 'Sport']]
+        .drop_duplicates('Name')
+    )
+
     return x
+
 
 def weight_v_height(df,sport):
     athlete_df = df.drop_duplicates(subset=['Name', 'region'])

@@ -1,31 +1,34 @@
 import streamlit as st
 import pandas as pd
-import preprocessor,helper
+import preprocessor, helper
 import plotly.express as px
 import matplotlib.pyplot as plt
 import seaborn as sns
 import plotly.figure_factory as ff
 
+
 df = pd.read_csv('athlete_events.csv')
 region_df = pd.read_csv('noc_regions.csv')
 
-df = preprocessor.preprocess(df,region_df)
+df = preprocessor.preprocess(df, region_df)
 
 st.sidebar.title("Olympics Analysis")
 st.sidebar.image('https://e7.pngegg.com/pngimages/1020/402/png-clipart-2024-summer-olympics-brand-circle-area-olympic-rings-olympics-logo-text-sport.png')
 user_menu = st.sidebar.radio(
     'Select an Option',
-    ('Medal Tally','Overall Analysis','Country-wise Analysis','Athlete wise Analysis')
+    ('Medal Tally', 'Overall Analysis', 'Country-wise Analysis', 'Athlete wise Analysis')
 )
 
+# -------------------- MEDAL TALLY --------------------
 if user_menu == 'Medal Tally':
     st.sidebar.header("Medal Tally")
-    years,country = helper.country_year_list(df)
+    years, country = helper.country_year_list(df)
 
-    selected_year = st.sidebar.selectbox("Select Year",years)
+    selected_year = st.sidebar.selectbox("Select Year", years)
     selected_country = st.sidebar.selectbox("Select Country", country)
 
-    medal_tally = helper.fetch_medal_tally(df,selected_year,selected_country)
+    medal_tally = helper.fetch_medal_tally(df, selected_year, selected_country)
+
     if selected_year == 'Overall' and selected_country == 'Overall':
         st.title("Overall Tally")
     if selected_year != 'Overall' and selected_country == 'Overall':
@@ -34,18 +37,23 @@ if user_menu == 'Medal Tally':
         st.title(selected_country + " overall performance")
     if selected_year != 'Overall' and selected_country != 'Overall':
         st.title(selected_country + " performance in " + str(selected_year) + " Olympics")
-    st.table(medal_tally)
 
+    if medal_tally.empty:
+        st.warning("⚠️ No medal tally data available.")
+    else:
+        st.table(medal_tally)
+
+# -------------------- OVERALL ANALYSIS --------------------
 if user_menu == 'Overall Analysis':
-    editions = df['Year'].unique().shape[0] - 1
-    cities = df['City'].unique().shape[0]
-    sports = df['Sport'].unique().shape[0]
-    events = df['Event'].unique().shape[0]
-    athletes = df['Name'].unique().shape[0]
-    nations = df['region'].unique().shape[0]
+    editions = df['Year'].nunique() - 1
+    cities = df['City'].nunique()
+    sports = df['Sport'].nunique()
+    events = df['Event'].nunique()
+    athletes = df['Name'].nunique()
+    nations = df['region'].nunique()
 
     st.title("Top Statistics")
-    col1,col2,col3 = st.beta_columns(3)
+    col1, col2, col3 = st.columns(3)
     with col1:
         st.header("Editions")
         st.title(editions)
@@ -56,7 +64,7 @@ if user_menu == 'Overall Analysis':
         st.header("Sports")
         st.title(sports)
 
-    col1, col2, col3 = st.beta_columns(3)
+    col1, col2, col3 = st.columns(3)
     with col1:
         st.header("Events")
         st.title(events)
@@ -67,61 +75,93 @@ if user_menu == 'Overall Analysis':
         st.header("Athletes")
         st.title(athletes)
 
-    nations_over_time = helper.data_over_time(df,'region')
-    fig = px.line(nations_over_time, x="Edition", y="region")
+    # Nations over time
+    nations_over_time = helper.data_over_time(df, 'region')
     st.title("Participating Nations over the years")
-    st.plotly_chart(fig)
+    if nations_over_time.empty:
+        st.warning("⚠️ No data available.")
+    else:
+        fig = px.line(nations_over_time, x="Edition", y="region")
+        st.plotly_chart(fig)
 
+    # Events over time
     events_over_time = helper.data_over_time(df, 'Event')
-    fig = px.line(events_over_time, x="Edition", y="Event")
     st.title("Events over the years")
-    st.plotly_chart(fig)
+    if events_over_time.empty:
+        st.warning("⚠️ No data available.")
+    else:
+        fig = px.line(events_over_time, x="Edition", y="Event")
+        st.plotly_chart(fig)
 
+    # Athletes over time
     athlete_over_time = helper.data_over_time(df, 'Name')
-    fig = px.line(athlete_over_time, x="Edition", y="Name")
     st.title("Athletes over the years")
-    st.plotly_chart(fig)
+    if athlete_over_time.empty:
+        st.warning("⚠️ No data available.")
+    else:
+        fig = px.line(athlete_over_time, x="Edition", y="Name")
+        st.plotly_chart(fig)
 
-    st.title("No. of Events over time(Every Sport)")
-    fig,ax = plt.subplots(figsize=(20,20))
+    # Heatmap
+    st.title("No. of Events over time (Every Sport)")
     x = df.drop_duplicates(['Year', 'Sport', 'Event'])
-    ax = sns.heatmap(x.pivot_table(index='Sport', columns='Year', values='Event', aggfunc='count').fillna(0).astype('int'),
-                annot=True)
-    st.pyplot(fig)
+    pt = x.pivot_table(index='Sport', columns='Year', values='Event', aggfunc='count')
 
+    if pt.empty:
+        st.warning("⚠️ No event data available.")
+    else:
+        fig, ax = plt.subplots(figsize=(20, 20))
+        sns.heatmap(pt.fillna(0).astype(int), annot=True, ax=ax)
+        st.pyplot(fig)
+
+    # Most successful athletes
     st.title("Most successful Athletes")
     sport_list = df['Sport'].unique().tolist()
     sport_list.sort()
-    sport_list.insert(0,'Overall')
+    sport_list.insert(0, 'Overall')
 
-    selected_sport = st.selectbox('Select a Sport',sport_list)
-    x = helper.most_successful(df,selected_sport)
-    st.table(x)
+    selected_sport = st.selectbox('Select a Sport', sport_list)
+    x = helper.most_successful(df, selected_sport)
 
+    if x.empty:
+        st.warning("⚠️ No athlete data available.")
+    else:
+        st.table(x)
+
+# -------------------- COUNTRY-WISE ANALYSIS --------------------
 if user_menu == 'Country-wise Analysis':
-
     st.sidebar.title('Country-wise Analysis')
 
     country_list = df['region'].dropna().unique().tolist()
     country_list.sort()
 
-    selected_country = st.sidebar.selectbox('Select a Country',country_list)
+    selected_country = st.sidebar.selectbox('Select a Country', country_list)
 
-    country_df = helper.yearwise_medal_tally(df,selected_country)
-    fig = px.line(country_df, x="Year", y="Medal")
+    country_df = helper.yearwise_medal_tally(df, selected_country)
     st.title(selected_country + " Medal Tally over the years")
-    st.plotly_chart(fig)
+    if country_df.empty:
+        st.warning("⚠️ No medal data available for " + selected_country)
+    else:
+        fig = px.line(country_df, x="Year", y="Medal")
+        st.plotly_chart(fig)
 
     st.title(selected_country + " excels in the following sports")
-    pt = helper.country_event_heatmap(df,selected_country)
-    fig, ax = plt.subplots(figsize=(20, 20))
-    ax = sns.heatmap(pt,annot=True)
-    st.pyplot(fig)
+    pt = helper.country_event_heatmap(df, selected_country)
+    if pt.empty:
+        st.warning("⚠️ No sports data available for " + selected_country)
+    else:
+        fig, ax = plt.subplots(figsize=(20, 20))
+        sns.heatmap(pt, annot=True, ax=ax)
+        st.pyplot(fig)
 
     st.title("Top 10 athletes of " + selected_country)
-    top10_df = helper.most_successful_countrywise(df,selected_country)
-    st.table(top10_df)
+    top10_df = helper.most_successful_countrywise(df, selected_country)
+    if top10_df.empty:
+        st.warning("⚠️ No athlete data available for " + selected_country)
+    else:
+        st.table(top10_df)
 
+# -------------------- ATHLETE-WISE ANALYSIS --------------------
 if user_menu == 'Athlete wise Analysis':
     athlete_df = df.drop_duplicates(subset=['Name', 'region'])
 
@@ -130,10 +170,15 @@ if user_menu == 'Athlete wise Analysis':
     x3 = athlete_df[athlete_df['Medal'] == 'Silver']['Age'].dropna()
     x4 = athlete_df[athlete_df['Medal'] == 'Bronze']['Age'].dropna()
 
-    fig = ff.create_distplot([x1, x2, x3, x4], ['Overall Age', 'Gold Medalist', 'Silver Medalist', 'Bronze Medalist'],show_hist=False, show_rug=False)
-    fig.update_layout(autosize=False,width=1000,height=600)
     st.title("Distribution of Age")
-    st.plotly_chart(fig)
+    if x1.empty:
+        st.warning("⚠️ No age data available.")
+    else:
+        fig = ff.create_distplot([x1, x2, x3, x4],
+                                 ['Overall Age', 'Gold Medalist', 'Silver Medalist', 'Bronze Medalist'],
+                                 show_hist=False, show_rug=False)
+        fig.update_layout(autosize=False, width=1000, height=600)
+        st.plotly_chart(fig)
 
     x = []
     name = []
@@ -151,10 +196,13 @@ if user_menu == 'Athlete wise Analysis':
         x.append(temp_df[temp_df['Medal'] == 'Gold']['Age'].dropna())
         name.append(sport)
 
-    fig = ff.create_distplot(x, name, show_hist=False, show_rug=False)
-    fig.update_layout(autosize=False, width=1000, height=600)
-    st.title("Distribution of Age wrt Sports(Gold Medalist)")
-    st.plotly_chart(fig)
+    st.title("Distribution of Age wrt Sports (Gold Medalist)")
+    if all(series.empty for series in x):
+        st.warning("⚠️ No gold medal age data available.")
+    else:
+        fig = ff.create_distplot(x, name, show_hist=False, show_rug=False)
+        fig.update_layout(autosize=False, width=1000, height=600)
+        st.plotly_chart(fig)
 
     sport_list = df['Sport'].unique().tolist()
     sport_list.sort()
@@ -162,16 +210,27 @@ if user_menu == 'Athlete wise Analysis':
 
     st.title('Height Vs Weight')
     selected_sport = st.selectbox('Select a Sport', sport_list)
-    temp_df = helper.weight_v_height(df,selected_sport)
-    fig,ax = plt.subplots()
-    ax = sns.scatterplot(temp_df['Weight'],temp_df['Height'],hue=temp_df['Medal'],style=temp_df['Sex'],s=60)
-    st.pyplot(fig)
+    temp_df = helper.weight_v_height(df, selected_sport)
+    if temp_df.empty:
+        st.warning("⚠️ No data available for " + selected_sport)
+    else:
+        fig, ax = plt.subplots()
+        sns.scatterplot(
+            x=temp_df['Weight'], 
+            y=temp_df['Height'],
+            hue=temp_df['Medal'], 
+            style=temp_df['Sex'], 
+            s=60, 
+            ax=ax
+        )
+
+        st.pyplot(fig)
 
     st.title("Men Vs Women Participation Over the Years")
     final = helper.men_vs_women(df)
-    fig = px.line(final, x="Year", y=["Male", "Female"])
-    fig.update_layout(autosize=False, width=1000, height=600)
-    st.plotly_chart(fig)
-
-
-
+    if final.empty:
+        st.warning("⚠️ No participation data available.")
+    else:
+        fig = px.line(final, x="Year", y=["Male", "Female"])
+        fig.update_layout(autosize=False, width=1000, height=600)
+        st.plotly_chart(fig)
